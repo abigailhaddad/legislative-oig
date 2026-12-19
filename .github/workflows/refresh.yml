@@ -1,0 +1,46 @@
+name: Refresh legislative-branch OIG reports
+
+# Daily 11:30 UTC: read the AOC, Library of Congress and GPO inspector general report lists (plain requests, 2 s apart),
+# merge new reports into the private Hugging Face dataset, run the health check. Needs HF_TOKEN (write access to
+# abigailhaddad/legislative-oig-reports). A failed source keeps its stored rows and opens/updates a GitHub issue.
+
+on:
+  schedule:
+    - cron: "30 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pandas pyarrow huggingface_hub
+      - run: python -m pytest -q tests
+      - id: refresh
+        run: python -m src.refresh
+        continue-on-error: true
+      - id: health
+        run: python -m src.health
+        continue-on-error: true
+      - name: Open an issue if anything failed
+        if: steps.refresh.outcome == 'failure' || steps.health.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "OIG refresh problem $(date -u +%F)" --body "refresh: ${{ steps.refresh.outcome }}, health: ${{ steps.health.outcome }}. See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+      - if: steps.refresh.outcome == 'failure' || steps.health.outcome == 'failure'
+        run: exit 1
