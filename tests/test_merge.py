@@ -15,4 +15,10 @@ def test_new_rows_changed_rows_and_failed_sources_are_kept():
     assert set(by.index) == {"1", "2", "3"}
     assert by.loc["1", "title"] == "renamed" and by.loc["1", "first_seen"] == "2026-12-01" and by.loc["1", "last_changed"] == "2026-12-05"
     assert by.loc["2", "last_changed"] == "2026-12-01" and by.loc["3", "first_seen"] == "2026-12-05"
-    assert list(second.columns[:2]) == ["oig", "report_id"] and set(FIELDS) <= set(second.columns)
+    assert list(second.columns[:3]) == ["oig", "report_id", "url"] and set(FIELDS) <= set(second.columns)
+
+
+def test_same_report_id_with_different_urls_stays_two_rows():
+    a, b = row("N-1"), dict(row("N-1"), url="v", title="other")
+    out = merge(merge(pd.DataFrame(), [a, b], "2026-12-01"), [a, b], "2026-12-02")
+    assert len(out) == 2 and list(out.first_seen) == ["2026-12-01"] * 2

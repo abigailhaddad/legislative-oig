@@ -15,7 +15,7 @@ for oig, g in df.groupby("oig"):
     if len(miss):
         bad += 1
         print(f"  {len(miss)} rows missing title/date/url")
-if df.duplicated(["oig", "report_id"]).any():
+if df.duplicated(["oig", "report_id", "url"]).any():
     bad += 1
     print("duplicate keys")
 if df["oig"].nunique() < 3:

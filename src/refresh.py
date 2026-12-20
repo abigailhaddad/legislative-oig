@@ -1,4 +1,4 @@
-"""Fetch every source, merge into one table keyed by (oig, report_id), push reports.parquet to the private HF dataset.
+"""Fetch every source, merge into one table keyed by (oig, report_id, url), push reports.parquet to the private HF dataset.
 
 A source that raises is reported and its old rows are kept (never dropped); the job then exits non-zero so the health issue opens.
 New rows get first_seen = today (UTC); rows already stored keep theirs. If a stored row's fields changed, last_changed is set.
@@ -20,18 +20,18 @@ FIELDS = ["oig", "report_id", "title", "date", "url", "pdf_url", "report_type", 
 
 def merge(old: pd.DataFrame, new_rows: list[dict], today: str) -> pd.DataFrame:
     new = pd.DataFrame(new_rows, columns=FIELDS).astype(str)
-    key = ["oig", "report_id"]
+    key = ["oig", "report_id", "url"]   # report ids repeat in AOC (different reports) and LOC/GPO rows share a listing url: only the pair is unique
     if old.empty:
         new["first_seen"], new["last_changed"] = today, today
         return new.sort_values(["date", "oig", "report_id"], ascending=[False, True, True]).reset_index(drop=True)
     m = old.merge(new, on=key, how="outer", suffixes=("", "_new"), indicator=True)
-    for f in FIELDS[2:]:
+    for f in [f for f in FIELDS if f not in key]:
         changed = (m["_merge"] == "both") & (m[f] != m[f + "_new"])
         m.loc[changed, "last_changed"] = today
         m[f] = m[f + "_new"].where(m["_merge"] != "left_only", m[f]).where(m["_merge"] != "both", m[f + "_new"])
     only_new = m["_merge"] == "right_only"
     m.loc[only_new, ["first_seen", "last_changed"]] = today
-    m = m[key + FIELDS[2:] + ["first_seen", "last_changed"]]
+    m = m[key + [f for f in FIELDS if f not in key] + ["first_seen", "last_changed"]]
     return m.sort_values(["date", "oig", "report_id"], ascending=[False, True, True]).reset_index(drop=True)
 
 
